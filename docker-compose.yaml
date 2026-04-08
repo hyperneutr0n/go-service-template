@@ -1,0 +1,56 @@
+services:
+  migrate:
+    image: golang:1.26.2-alpine3.23
+    working_dir: /api
+    command: sh -c "go run ./cmd/api -migrate"
+    env_file:
+      - .env
+    volumes:
+      - go_modules:/go/pkg/mod
+      - .:/api
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    image: golang:1.26.2-alpine3.23
+    working_dir: /api
+    command: sh -c "go install github.com/air-verse/air@latest && air -c air.toml"
+    ports:
+      - "9000:9000"
+    env_file:
+      - .env
+    volumes:
+      - go_modules:/go/pkg/mod
+      - .:/api
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_DATABASE:-app}
+      POSTGRES_USER: ${DB_USERNAME:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "sh -c 'pg_isready -U ${DB_USERNAME:-postgres} -d ${DB_DATABASE:-app}'",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+volumes:
+  go_modules:
+  postgres_data:
